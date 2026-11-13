@@ -146,6 +146,8 @@ make package/luci-app-ddnsto/compile V=s
 
 ### GitHub Actions 自动构建
 
+所有 workflow 固定使用 Ubuntu 24.04 runner，确保旧版 OpenWrt SDK 所需的 GNU `install` 可用；不要直接改回 `ubuntu-latest`，Ubuntu 26.04 的 uutils 实现无法通过 24.10.2 SDK 的检查。直接下载 SDK 的 workflow 使用包含主机版本、SDK 版本、架构和客户端类型的缓存 key；更换主机基线时须同时更新 key 与 restore-keys，避免复用旧主机工具。
+
 本项目已配置 GitHub Actions，支持自动构建：
 
 1. 推送 tag (`v*`) 触发构建

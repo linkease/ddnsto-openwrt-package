@@ -51,9 +51,10 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# Pin the host tools: OpenWrt 24.10 requires GNU install, not Ubuntu 26.04 uutils.
 jobs:
   setup:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.setup.outputs.matrix }}
       ddnsto_type: ${{ steps.setup.outputs.ddnsto_type }}
@@ -135,7 +136,7 @@ jobs:
 
   build-ipk:
     name: Build IPK ${{ matrix.arch_info.arch }} (${{ matrix.ddnsto_type }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: setup
     if: github.event.inputs.build_type == 'ipk_only' || github.event.inputs.build_type == 'all' || github.event_name == 'push'
     strategy:
@@ -161,9 +162,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/sdk
-          key: openwrt-sdk-24.10.2-${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}-${{ hashFiles('ddnsto/Makefile') }}-v3
+          key: openwrt-sdk-ubuntu-24.04-v4-24.10.2-${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}-${{ hashFiles('ddnsto/Makefile') }}
           restore-keys: |
-            openwrt-sdk-24.10.2-${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}-v3
+            openwrt-sdk-ubuntu-24.04-v4-24.10.2-${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}-
 
       - name: Download SDK
         if: steps.cache-sdk.outputs.cache-hit != 'true'
@@ -311,7 +312,7 @@ jobs:
 
   build-apk:
     name: Build APK ${{ matrix.arch_info.arch }} (${{ matrix.ddnsto_type }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: setup
     if: github.event.inputs.build_type == 'apk_only' || github.event.inputs.build_type == 'all' || github.event_name == 'push'
     strategy:
@@ -337,9 +338,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/sdk
-          key: openwrt-sdk-25.12.2-${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}-${{ hashFiles('ddnsto/Makefile') }}-v3
+          key: openwrt-sdk-ubuntu-24.04-v4-25.12.2-${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}-${{ hashFiles('ddnsto/Makefile') }}
           restore-keys: |
-            openwrt-sdk-25.12.2-${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}-v3
+            openwrt-sdk-ubuntu-24.04-v4-25.12.2-${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}-
 
       - name: Download SDK
         if: steps.cache-sdk.outputs.cache-hit != 'true'

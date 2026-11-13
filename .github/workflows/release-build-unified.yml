@@ -42,9 +42,10 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# Pin the host tools: OpenWrt 24.10 requires GNU install, not Ubuntu 26.04 uutils.
 jobs:
   setup:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.setup.outputs.matrix }}
     steps:
@@ -124,7 +125,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.config.arch }} (${{ matrix.config.ddnsto_type }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: setup
     strategy:
       fail-fast: false
@@ -149,18 +150,18 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/sdk-ipk
-          key: openwrt-sdk-24.10.2-${ARCH}-${DDNSTO_TYPE}-${{ hashFiles('ddnsto/Makefile') }}-v3
+          key: openwrt-sdk-ubuntu-24.04-v4-24.10.2-${{ matrix.config.arch }}-${{ matrix.config.ddnsto_type }}-${{ hashFiles('ddnsto/Makefile') }}
           restore-keys: |
-            openwrt-sdk-24.10.2-${ARCH}-${DDNSTO_TYPE}-v3
+            openwrt-sdk-ubuntu-24.04-v4-24.10.2-${{ matrix.config.arch }}-${{ matrix.config.ddnsto_type }}-
 
       - name: Cache APK SDK
         id: cache-sdk-apk
         uses: actions/cache@v4
         with:
           path: ~/sdk-apk
-          key: openwrt-sdk-25.12.2-${ARCH}-${DDNSTO_TYPE}-${{ hashFiles('ddnsto/Makefile') }}-v3
+          key: openwrt-sdk-ubuntu-24.04-v4-25.12.2-${{ matrix.config.arch }}-${{ matrix.config.ddnsto_type }}-${{ hashFiles('ddnsto/Makefile') }}
           restore-keys: |
-            openwrt-sdk-25.12.2-${ARCH}-${DDNSTO_TYPE}-v3
+            openwrt-sdk-ubuntu-24.04-v4-25.12.2-${{ matrix.config.arch }}-${{ matrix.config.ddnsto_type }}-
 
       - name: Download IPK SDK
         if: steps.cache-sdk-ipk.outputs.cache-hit != 'true'

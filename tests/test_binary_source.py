@@ -32,25 +32,25 @@ def package_variables(flavor, arch):
 class BinarySourceTests(unittest.TestCase):
     def test_micro_digest_matches_verified_download(self):
         self.assertEqual(package_variables("lite", "x86_64")["PKG_HASH"],
-                         "1f02efa595df4740312eb633da1453b8ab8abc0e6b3bf33285a878430c0e7f3b")
+                         "9053b90fad120ba18120c6f49eac1f607d2d0bc7e8fbebfd0e932d8f0ed32261")
 
     def test_lite_downloads_micro_without_renaming_package(self):
         for arch in ("x86_64", "aarch64", "arm", "mipsel"):
             with self.subTest(arch=arch):
                 values = package_variables("lite", arch)
-                self.assertEqual(values["PKG_SOURCE"], "ddnsto-micro-4.2.8.tar.gz")
-                self.assertEqual(values["PKG_BUILD_DIR"], "/build/ddnsto-micro-4.2.8")
+                self.assertEqual(values["PKG_SOURCE"], "ddnsto-micro-4.2.9.tar.gz")
+                self.assertEqual(values["PKG_BUILD_DIR"], "/build/ddnsto-micro-4.2.9")
                 self.assertEqual(values["PKG_NAME"], "ddnsto")
                 self.assertEqual(values["PKG_ARCH_DDNSTO"], arch)
                 self.assertEqual(values["PKG_SOURCE_URL"],
                                  "https://fw0.koolcenter.com/binary/ddnsto/linux-binary/")
 
-    def test_standard_source_is_unchanged(self):
+    def test_standard_source_matches_verified_release(self):
         values = package_variables("standard", "x86_64")
-        self.assertEqual(values["PKG_SOURCE"], "ddnsto-standard-4.2.8.tar.gz")
-        self.assertEqual(values["PKG_BUILD_DIR"], "/build/ddnsto-standard-4.2.8")
+        self.assertEqual(values["PKG_SOURCE"], "ddnsto-standard-4.2.9.tar.gz")
+        self.assertEqual(values["PKG_BUILD_DIR"], "/build/ddnsto-standard-4.2.9")
         self.assertEqual(values["PKG_HASH"],
-                         "3bf7ada14448b5aa04afa171e497f85d0b8bb4adcf2209991e52ef5826d4e975")
+                         "fccde60849f3eb78d51dce2716ae3d886088a057bee5abef9176fd59fc159a95")
 
 
 if __name__ == "__main__":

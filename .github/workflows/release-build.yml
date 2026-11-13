@@ -52,10 +52,11 @@ env:
   # 强制使用 Node.js 24，避免弃用警告
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# Pin the host tools: OpenWrt 24.10 requires GNU install, not Ubuntu 26.04 uutils.
 jobs:
   # 构建矩阵配置
   setup:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       archs: ${{ steps.setup.outputs.archs }}
       ddnsto_types: ${{ steps.setup.outputs.ddnsto_types }}
@@ -123,7 +124,7 @@ jobs:
   # 构建 APK (SNAPSHOT)
   build-apk:
     name: Build APK ${{ matrix.arch }} (${{ matrix.ddnsto_type }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: setup
     if: github.event.inputs.build_type == 'apk_only' || github.event.inputs.build_type == 'all' || github.event_name == 'push'
     strategy:
@@ -187,7 +188,7 @@ jobs:
   # 构建 IPK (24.10)
   build-ipk:
     name: Build IPK ${{ matrix.arch }} (${{ matrix.ddnsto_type }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: setup
     if: github.event.inputs.build_type == 'ipk_only' || github.event.inputs.build_type == 'all' || github.event_name == 'push'
     strategy:
@@ -250,7 +251,7 @@ jobs:
 
   release-notes:
     needs: [build-apk, build-ipk]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # 只要有任意一个构建任务成功运行，就触发 release-notes
     # 并且只在 push tag 时触发
     if: |
