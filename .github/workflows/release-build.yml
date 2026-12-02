@@ -52,7 +52,7 @@ env:
   # 强制使用 Node.js 24，避免弃用警告
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
-# Pin the host tools: OpenWrt 24.10 requires GNU install, not Ubuntu 26.04 uutils.
+# Pin the host tools for SDK compatibility (GNU install, not Ubuntu 26.04 uutils).
 jobs:
   # 构建矩阵配置
   setup:
@@ -185,7 +185,8 @@ jobs:
           prerelease: false
           artifacts: "release/apk/${{ matrix.arch }}-${{ matrix.ddnsto_type }}.tar.gz"
 
-  # 构建 IPK (24.10)
+  # 使用 21.02 SDK 构建兼容旧固件的 IPK。
+  # 24.10 的 luci.mk 会为 luasrc 自动追加 luci-lua-runtime，旧固件可能没有该包。
   build-ipk:
     name: Build IPK ${{ matrix.arch }} (${{ matrix.ddnsto_type }})
     runs-on: ubuntu-24.04
@@ -197,7 +198,7 @@ jobs:
         arch: ${{ fromJson(needs.setup.outputs.archs) }}
         ddnsto_type: ${{ fromJson(needs.setup.outputs.ddnsto_types) }}
         sdk:
-          - openwrt-24.10
+          - openwrt-21.02
 
     steps:
       - uses: actions/checkout@v4
@@ -275,9 +276,10 @@ jobs:
           body: |
             ## DDNSTO OpenWrt Package ${{ github.ref_name }}
 
-            ### 支持的 OpenWrt 版本
-            - OpenWrt 24.10 / 22.03 (ipk 包格式)
+            ### 构建基线
+            - OpenWrt 21.02 SDK (ipk 包格式，面向旧固件兼容)
             - OpenWrt SNAPSHOT (apk 包格式)
+            - 具体固件的安装与运行兼容性需在目标设备验证。
 
             ### 支持的架构
             - aarch64_generic
@@ -287,7 +289,7 @@ jobs:
 
             ### 安装说明
 
-            **OpenWrt 24.10 / 22.03 (opkg/ipk):**
+            **使用 opkg 的固件 (ipk):**
             ```bash
             opkg install ddnsto luci-app-ddnsto
             ```
