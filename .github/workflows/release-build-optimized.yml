@@ -41,12 +41,9 @@ on:
         required: true
         default: true
         type: boolean
-  push:
-    tags:
-      - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -79,52 +76,40 @@ jobs:
           SDK_URLS_APK[mipsel_24kc]="https://downloads.openwrt.org/releases/25.12.2/targets/ramips/mt7621/openwrt-sdk-25.12.2-ramips-mt7621_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
 
           # 确定包类型列表
-          if [ "${{ github.event_name }}" == "push" ]; then
+          build_type="${{ github.event.inputs.build_type }}"
+          if [ "$build_type" == "all" ]; then
             pkg_types='["ipk","apk"]'
+          elif [ "$build_type" == "ipk_only" ]; then
+            pkg_types='["ipk"]'
           else
-            build_type="${{ github.event.inputs.build_type }}"
-            if [ "$build_type" == "all" ]; then
-              pkg_types='["ipk","apk"]'
-            elif [ "$build_type" == "ipk_only" ]; then
-              pkg_types='["ipk"]'
-            else
-              pkg_types='["apk"]'
-            fi
+            pkg_types='["apk"]'
           fi
 
           # 确定DDNSTO类型列表
-          if [ "${{ github.event_name }}" == "push" ]; then
-            ddnsto_types='["standard"]'
+          ddnsto_type_input="${{ github.event.inputs.ddnsto_type }}"
+          if [ "$ddnsto_type_input" == "all" ]; then
+            ddnsto_types='["standard","lite"]'
           else
-            ddnsto_type_input="${{ github.event.inputs.ddnsto_type }}"
-            if [ "$ddnsto_type_input" == "all" ]; then
-              ddnsto_types='["standard","lite"]'
-            else
-              ddnsto_types="[\"$ddnsto_type_input\"]"
-            fi
+            ddnsto_types="[\"$ddnsto_type_input\"]"
           fi
 
           # 确定架构列表
-          if [ "${{ github.event_name }}" == "push" ]; then
+          arches=()
+          if [ "${{ github.event.inputs.arch_aarch64 }}" == "true" ]; then
+            arches+=(aarch64_generic)
+          fi
+          if [ "${{ github.event.inputs.arch_arm }}" == "true" ]; then
+            arches+=(arm_cortex-a9)
+          fi
+          if [ "${{ github.event.inputs.arch_x86_64 }}" == "true" ]; then
+            arches+=(x86_64)
+          fi
+          if [ "${{ github.event.inputs.arch_mipsel }}" == "true" ]; then
+            arches+=(mipsel_24kc)
+          fi
+          # 如果没有选择任何架构，默认构建全部
+          if [ ${#arches[@]} -eq 0 ]; then
             arches=(aarch64_generic arm_cortex-a9 x86_64 mipsel_24kc)
-          else
-            arches=()
-            if [ "${{ github.event.inputs.arch_aarch64 }}" == "true" ]; then
-              arches+=(aarch64_generic)
-            fi
-            if [ "${{ github.event.inputs.arch_arm }}" == "true" ]; then
-              arches+=(arm_cortex-a9)
-            fi
-            if [ "${{ github.event.inputs.arch_x86_64 }}" == "true" ]; then
-              arches+=(x86_64)
-            fi
-            if [ "${{ github.event.inputs.arch_mipsel }}" == "true" ]; then
-              arches+=(mipsel_24kc)
-            fi
-            # 如果没有选择任何架构，默认构建全部
-            if [ ${#arches[@]} -eq 0 ]; then
-              arches=(aarch64_generic arm_cortex-a9 x86_64 mipsel_24kc)
-            fi
           fi
 
           # 构建矩阵JSON
@@ -211,16 +196,8 @@ jobs:
 
       - name: Build Package
         run: |
+          set -euo pipefail
           cd ~/sdk
-
-          # 清理旧的 ddnsto 构建目录和下载文件，确保完全重新编译
-          echo "=== Cleaning old build directories and downloads ==="
-          rm -rf build_dir/target-*/ddnsto-binary*
-          rm -rf build_dir/target-*/.ddnsto-binary*
-          rm -f dl/ddnsto-binary*.tar.gz
-          rm -f dl/ddnsto-binary*.tar.gz.flock
-          rm -rf staging_dir/packages/*/ddnsto*
-          find bin/packages/ -name "ddnsto*.${PKG_TYPE}" -delete 2>/dev/null || true
 
           # 直接复制包到package目录（不使用feeds机制）
           rm -rf package/ddnsto
@@ -234,11 +211,14 @@ jobs:
           echo "CONFIG_PACKAGE_ddnsto=m" >> .config
           make defconfig
 
+          # 使用当前 Makefile 中的构建目录、下载文件名和哈希。
+          make package/ddnsto/clean V=s
+          make package/ddnsto/download V=s
+
           # 构建前检查
           echo "=== Pre-build check ==="
           echo "DDNSTO_TYPE=$DDNSTO_TYPE"
           echo "PKG_TYPE=$PKG_TYPE"
-          ls -la build_dir/target-*/ddnsto-binary* 2>/dev/null || echo "No existing ddnsto build dir"
 
           # 构建 - 使用详细输出
           echo "=== Starting build with DDNSTO_TYPE=$DDNSTO_TYPE ==="
@@ -247,35 +227,6 @@ jobs:
             tail -100 build.log
             exit 1
           }
-
-          # 验证下载的二进制文件
-          echo "=== Verifying downloaded binary ==="
-          ls -la dl/ddnsto-binary*.tar.gz 2>/dev/null || echo "No tar.gz in dl"
-
-          # 根据DDNSTO_TYPE验证对应的tar.gz
-          if [ "$DDNSTO_TYPE" == "lite" ]; then
-            tar_file="dl/ddnsto-binary-lite-3.1.7.tar.gz"
-          else
-            tar_file="dl/ddnsto-binary-3.1.7.tar.gz"
-          fi
-
-          if [ -f "$tar_file" ]; then
-            echo "Contents of $tar_file:"
-            tar -tzf "$tar_file"
-            echo "SHA256 of downloaded tar.gz:"
-            sha256sum "$tar_file"
-          fi
-
-          echo "Directory structure of build_dir:"
-          find build_dir/target-*/ddnsto-binary*/ -type d 2>/dev/null | head -20
-          echo "Files in build_dir:"
-          find build_dir/target-*/ddnsto-binary*/ -type f -ls 2>/dev/null || echo "No files found"
-          echo "SHA256 of ddnstod in .pkgdir:"
-          find build_dir/target-*/ddnsto-binary*/ -name "ddnstod" -type f -exec sha256sum {} \; 2>/dev/null || echo "No ddnstod found"
-
-          echo "=== Post-build check ==="
-          ls -la build_dir/target-*/ddnsto-binary*/ 2>/dev/null || echo "Build dir not found"
-          find bin/packages/ -name "ddnsto*.${PKG_TYPE}" 2>/dev/null || echo "No ${PKG_TYPE} found"
 
           # 检查包文件内容
           echo "=== Checking ${PKG_TYPE^^} content ==="
@@ -305,21 +256,6 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
+          if-no-files-found: error
           name: ${{ matrix.config.arch }}-${{ matrix.config.pkg_type }}-${{ matrix.config.ddnsto_type }}
           path: bin/packages/${{ matrix.config.arch }}/packages_ci/*.${{ matrix.config.pkg_type }}
-
-      - name: Create release files
-        run: |
-          mkdir -p release/${PKG_TYPE}
-          tar -zcvf release/${PKG_TYPE}/${ARCH}-${DDNSTO_TYPE}.tar.gz -C bin/packages/${ARCH}/ packages_ci
-
-      - name: Upload to release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: ncipollo/release-action@v1
-        with:
-          name: DDNSTO ${{ env.build_time }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.ref_name }}
-          allowUpdates: true
-          replacesArtifacts: false
-          artifacts: "release/${{ matrix.config.pkg_type }}/${{ matrix.config.arch }}-${{ matrix.config.ddnsto_type }}.tar.gz"

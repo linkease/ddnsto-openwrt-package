@@ -41,12 +41,9 @@ on:
         required: true
         default: true
         type: boolean
-  push:
-    tags:
-      - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -73,63 +70,52 @@ jobs:
           SDK_URLS[arm_cortex-a9]="https://downloads.openwrt.org/releases/24.10.2/targets/mvebu/cortexa9/openwrt-sdk-24.10.2-mvebu-cortexa9_gcc-13.3.0_musl_eabi.Linux-x86_64.tar.zst"
           SDK_URLS[x86_64]="https://downloads.openwrt.org/releases/24.10.2/targets/x86/64/openwrt-sdk-24.10.2-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst"
           SDK_URLS[mipsel_24kc]="https://downloads.openwrt.org/releases/24.10.2/targets/ramips/mt7621/openwrt-sdk-24.10.2-ramips-mt7621_gcc-13.3.0_musl.Linux-x86_64.tar.zst"
-          
+
           # 构建矩阵JSON
           matrix="["
           first=true
-          
-          if [ "${{ github.event_name }}" == "push" ]; then
-            # push事件构建全部
+
+          # 手动触发时根据选择构建
+          if [ "${{ github.event.inputs.arch_aarch64 }}" == "true" ]; then
+            if [ "$first" == "false" ]; then matrix="$matrix,"; fi
+            matrix="$matrix{\"arch\":\"aarch64_generic\",\"sdk_url\":\"${SDK_URLS[aarch64_generic]}\"}"
+            first=false
+          fi
+          if [ "${{ github.event.inputs.arch_arm }}" == "true" ]; then
+            if [ "$first" == "false" ]; then matrix="$matrix,"; fi
+            matrix="$matrix{\"arch\":\"arm_cortex-a9\",\"sdk_url\":\"${SDK_URLS[arm_cortex-a9]}\"}"
+            first=false
+          fi
+          if [ "${{ github.event.inputs.arch_x86_64 }}" == "true" ]; then
+            if [ "$first" == "false" ]; then matrix="$matrix,"; fi
+            matrix="$matrix{\"arch\":\"x86_64\",\"sdk_url\":\"${SDK_URLS[x86_64]}\"}"
+            first=false
+          fi
+          if [ "${{ github.event.inputs.arch_mipsel }}" == "true" ]; then
+            if [ "$first" == "false" ]; then matrix="$matrix,"; fi
+            matrix="$matrix{\"arch\":\"mipsel_24kc\",\"sdk_url\":\"${SDK_URLS[mipsel_24kc]}\"}"
+            first=false
+          fi
+
+          # 如果没有选择任何架构，默认构建全部
+          if [ "$first" == "true" ]; then
             for arch in aarch64_generic arm_cortex-a9 x86_64 mipsel_24kc; do
               if [ "$first" == "false" ]; then matrix="$matrix,"; fi
               matrix="$matrix{\"arch\":\"$arch\",\"sdk_url\":\"${SDK_URLS[$arch]}\"}"
               first=false
             done
-            echo 'ddnsto_type=standard' >> $GITHUB_OUTPUT
-            echo 'ddnsto_types=["standard"]' >> $GITHUB_OUTPUT
-          else
-            # 手动触发时根据选择构建
-            if [ "${{ github.event.inputs.arch_aarch64 }}" == "true" ]; then
-              if [ "$first" == "false" ]; then matrix="$matrix,"; fi
-              matrix="$matrix{\"arch\":\"aarch64_generic\",\"sdk_url\":\"${SDK_URLS[aarch64_generic]}\"}"
-              first=false
-            fi
-            if [ "${{ github.event.inputs.arch_arm }}" == "true" ]; then
-              if [ "$first" == "false" ]; then matrix="$matrix,"; fi
-              matrix="$matrix{\"arch\":\"arm_cortex-a9\",\"sdk_url\":\"${SDK_URLS[arm_cortex-a9]}\"}"
-              first=false
-            fi
-            if [ "${{ github.event.inputs.arch_x86_64 }}" == "true" ]; then
-              if [ "$first" == "false" ]; then matrix="$matrix,"; fi
-              matrix="$matrix{\"arch\":\"x86_64\",\"sdk_url\":\"${SDK_URLS[x86_64]}\"}"
-              first=false
-            fi
-            if [ "${{ github.event.inputs.arch_mipsel }}" == "true" ]; then
-              if [ "$first" == "false" ]; then matrix="$matrix,"; fi
-              matrix="$matrix{\"arch\":\"mipsel_24kc\",\"sdk_url\":\"${SDK_URLS[mipsel_24kc]}\"}"
-              first=false
-            fi
-            
-            # 如果没有选择任何架构，默认构建全部
-            if [ "$first" == "true" ]; then
-              for arch in aarch64_generic arm_cortex-a9 x86_64 mipsel_24kc; do
-                if [ "$first" == "false" ]; then matrix="$matrix,"; fi
-                matrix="$matrix{\"arch\":\"$arch\",\"sdk_url\":\"${SDK_URLS[$arch]}\"}"
-                first=false
-              done
-            fi
-            
-            # 处理 ddnsto_type，all 表示同时编译 standard 和 lite
-            DDNSTO_TYPE="${{ github.event.inputs.ddnsto_type }}"
-            if [ "$DDNSTO_TYPE" == "all" ]; then
-              echo 'ddnsto_type=standard' >> $GITHUB_OUTPUT
-              echo 'ddnsto_types=["standard","lite"]' >> $GITHUB_OUTPUT
-            else
-              echo "ddnsto_type=$DDNSTO_TYPE" >> $GITHUB_OUTPUT
-              echo "ddnsto_types=[\"$DDNSTO_TYPE\"]" >> $GITHUB_OUTPUT
-            fi
           fi
-          
+
+          # 处理 ddnsto_type，all 表示同时编译 standard 和 lite
+          DDNSTO_TYPE="${{ github.event.inputs.ddnsto_type }}"
+          if [ "$DDNSTO_TYPE" == "all" ]; then
+            echo 'ddnsto_type=standard' >> $GITHUB_OUTPUT
+            echo 'ddnsto_types=["standard","lite"]' >> $GITHUB_OUTPUT
+          else
+            echo "ddnsto_type=$DDNSTO_TYPE" >> $GITHUB_OUTPUT
+            echo "ddnsto_types=[\"$DDNSTO_TYPE\"]" >> $GITHUB_OUTPUT
+          fi
+
           matrix="$matrix]"
           echo "matrix=$matrix" >> $GITHUB_OUTPUT
           echo "Matrix: $matrix"
@@ -138,7 +124,7 @@ jobs:
     name: Build IPK ${{ matrix.arch_info.arch }} (${{ matrix.ddnsto_type }})
     runs-on: ubuntu-24.04
     needs: setup
-    if: github.event.inputs.build_type == 'ipk_only' || github.event.inputs.build_type == 'all' || github.event_name == 'push'
+    if: github.event.inputs.build_type == 'ipk_only' || github.event.inputs.build_type == 'all'
     strategy:
       fail-fast: false
       matrix:
@@ -188,18 +174,8 @@ jobs:
 
       - name: Build Package
         run: |
+          set -euo pipefail
           cd ~/sdk
-
-          # 清理旧的 ddnsto 构建目录和下载文件，确保完全重新编译
-          # 必须删除整个构建目录和下载文件，因为哈希值可能不匹配
-          # 注意：lite和standard使用不同的构建目录
-          echo "=== Cleaning old build directories and downloads ==="
-          rm -rf build_dir/target-*/ddnsto-binary*
-          rm -rf build_dir/target-*/.ddnsto-binary*
-          rm -f dl/ddnsto-binary*.tar.gz
-          rm -f dl/ddnsto-binary*.tar.gz.flock
-          rm -rf staging_dir/packages/*/ddnsto*
-          find bin/packages/ -name "ddnsto*.ipk" -delete 2>/dev/null || true
 
           # 直接复制包到package目录（不使用feeds机制）
           rm -rf package/ddnsto
@@ -213,10 +189,13 @@ jobs:
           echo "CONFIG_PACKAGE_ddnsto=m" >> .config
           make defconfig
 
+          # 使用当前 Makefile 中的构建目录、下载文件名和哈希。
+          make package/ddnsto/clean V=s
+          make package/ddnsto/download V=s
+
           # 构建前检查
           echo "=== Pre-build check ==="
           echo "DDNSTO_TYPE=$DDNSTO_TYPE"
-          ls -la build_dir/target-*/ddnsto-binary* 2>/dev/null || echo "No existing ddnsto build dir"
 
           # 构建 - 使用详细输出
           echo "=== Starting build with DDNSTO_TYPE=$DDNSTO_TYPE ==="
@@ -225,40 +204,6 @@ jobs:
             tail -100 build.log
             exit 1
           }
-
-          # 验证下载的二进制文件
-          echo "=== Verifying downloaded binary ==="
-          ls -la dl/ddnsto-binary*.tar.gz 2>/dev/null || echo "No tar.gz in dl"
-          if [ -f dl/ddnsto-binary-3.1.7.tar.gz ]; then
-            echo "Contents of standard tar.gz:"
-            tar -tzf dl/ddnsto-binary-3.1.7.tar.gz
-            echo "SHA256 of downloaded tar.gz:"
-            sha256sum dl/ddnsto-binary-3.1.7.tar.gz
-            echo "SHA256 of binaries inside standard tar.gz:"
-            tar -Oxf dl/ddnsto-binary-3.1.7.tar.gz ddnsto-binary-3.1.7/ddnsto.x86_64 2>/dev/null | sha256sum || echo "Cannot extract x86_64"
-            tar -Oxf dl/ddnsto-binary-3.1.7.tar.gz ddnsto-binary-3.1.7/ddnsto.aarch64 2>/dev/null | sha256sum || echo "Cannot extract aarch64"
-          fi
-          if [ -f dl/ddnsto-binary-lite-3.1.7.tar.gz ]; then
-            echo "Contents of lite tar.gz:"
-            tar -tzf dl/ddnsto-binary-lite-3.1.7.tar.gz
-            echo "SHA256 of downloaded lite tar.gz:"
-            sha256sum dl/ddnsto-binary-lite-3.1.7.tar.gz
-            echo "SHA256 of binaries inside lite tar.gz:"
-            tar -Oxf dl/ddnsto-binary-lite-3.1.7.tar.gz ddnsto-binary-lite-3.1.7/ddnsto.x86_64 2>/dev/null | sha256sum || echo "Cannot extract x86_64"
-            tar -Oxf dl/ddnsto-binary-lite-3.1.7.tar.gz ddnsto-binary-lite-3.1.7/ddnsto.aarch64 2>/dev/null | sha256sum || echo "Cannot extract aarch64"
-          fi
-          echo "Directory structure of build_dir:"
-          find build_dir/target-*/ddnsto-binary*/ -type d 2>/dev/null | head -20
-          echo "Files in build_dir:"
-          find build_dir/target-*/ddnsto-binary*/ -type f -ls 2>/dev/null || echo "No files found"
-          echo "SHA256 of ddnstod in .pkgdir:"
-          find build_dir/target-*/ddnsto-binary*/ -name "ddnstod" -type f -exec sha256sum {} \; 2>/dev/null || echo "No ddnstod found"
-          echo "SHA256 of ddnsto.* binaries in build_dir:"
-          find build_dir/target-*/ddnsto-binary*/ -name "ddnsto.*" -type f -exec sha256sum {} \; 2>/dev/null || echo "No ddnsto.* found"
-
-          echo "=== Post-build check ==="
-          ls -la build_dir/target-*/ddnsto-binary*/ 2>/dev/null || echo "Build dir not found"
-          find bin/packages/ -name "ddnsto*.ipk" 2>/dev/null || echo "No IPK found"
 
           # 检查 IPK 文件中的二进制哈希
           echo "=== Checking IPK content ==="
@@ -291,30 +236,15 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
+          if-no-files-found: error
           name: ${{ matrix.arch_info.arch }}-ipk-${{ matrix.ddnsto_type }}
           path: bin/packages/${{ matrix.arch_info.arch }}/packages_ci/*.ipk
-
-      - name: Create release files
-        run: |
-          mkdir -p release/ipk
-          tar -zcvf release/ipk/${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}.tar.gz -C bin/packages/${{ matrix.arch_info.arch }}/ packages_ci
-
-      - name: Upload to release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: ncipollo/release-action@v1
-        with:
-          name: DDNSTO ${{ env.build_time }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.ref_name }}
-          allowUpdates: true
-          replacesArtifacts: false
-          artifacts: "release/ipk/${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}.tar.gz"
 
   build-apk:
     name: Build APK ${{ matrix.arch_info.arch }} (${{ matrix.ddnsto_type }})
     runs-on: ubuntu-24.04
     needs: setup
-    if: github.event.inputs.build_type == 'apk_only' || github.event.inputs.build_type == 'all' || github.event_name == 'push'
+    if: github.event.inputs.build_type == 'apk_only' || github.event.inputs.build_type == 'all'
     strategy:
       fail-fast: false
       matrix:
@@ -379,18 +309,8 @@ jobs:
 
       - name: Build Package
         run: |
+          set -euo pipefail
           cd ~/sdk
-
-          # 清理旧的 ddnsto 构建目录和下载文件，确保完全重新编译
-          # 必须删除整个构建目录和下载文件，因为哈希值可能不匹配
-          # 注意：lite和standard使用不同的构建目录
-          echo "=== Cleaning old build directories and downloads ==="
-          rm -rf build_dir/target-*/ddnsto-binary*
-          rm -rf build_dir/target-*/.ddnsto-binary*
-          rm -f dl/ddnsto-binary*.tar.gz
-          rm -f dl/ddnsto-binary*.tar.gz.flock
-          rm -rf staging_dir/packages/*/ddnsto*
-          find bin/packages/ -name "ddnsto*.apk" -delete 2>/dev/null || true
 
           # 直接复制包到package目录（不使用feeds机制）
           rm -rf package/ddnsto
@@ -404,10 +324,13 @@ jobs:
           echo "CONFIG_PACKAGE_ddnsto=m" >> .config
           make defconfig
 
+          # 使用当前 Makefile 中的构建目录、下载文件名和哈希。
+          make package/ddnsto/clean V=s
+          make package/ddnsto/download V=s
+
           # 构建前检查
           echo "=== Pre-build check ==="
           echo "DDNSTO_TYPE=$DDNSTO_TYPE"
-          ls -la build_dir/target-*/ddnsto-binary* 2>/dev/null || echo "No existing ddnsto build dir"
 
           # 构建 - 使用详细输出
           echo "=== Starting build with DDNSTO_TYPE=$DDNSTO_TYPE ==="
@@ -416,40 +339,6 @@ jobs:
             tail -100 build.log
             exit 1
           }
-
-          # 验证下载的二进制文件
-          echo "=== Verifying downloaded binary ==="
-          ls -la dl/ddnsto-binary*.tar.gz 2>/dev/null || echo "No tar.gz in dl"
-          if [ -f dl/ddnsto-binary-3.1.7.tar.gz ]; then
-            echo "Contents of standard tar.gz:"
-            tar -tzf dl/ddnsto-binary-3.1.7.tar.gz
-            echo "SHA256 of downloaded tar.gz:"
-            sha256sum dl/ddnsto-binary-3.1.7.tar.gz
-            echo "SHA256 of binaries inside standard tar.gz:"
-            tar -Oxf dl/ddnsto-binary-3.1.7.tar.gz ddnsto-binary-3.1.7/ddnsto.x86_64 2>/dev/null | sha256sum || echo "Cannot extract x86_64"
-            tar -Oxf dl/ddnsto-binary-3.1.7.tar.gz ddnsto-binary-3.1.7/ddnsto.aarch64 2>/dev/null | sha256sum || echo "Cannot extract aarch64"
-          fi
-          if [ -f dl/ddnsto-binary-lite-3.1.7.tar.gz ]; then
-            echo "Contents of lite tar.gz:"
-            tar -tzf dl/ddnsto-binary-lite-3.1.7.tar.gz
-            echo "SHA256 of downloaded lite tar.gz:"
-            sha256sum dl/ddnsto-binary-lite-3.1.7.tar.gz
-            echo "SHA256 of binaries inside lite tar.gz:"
-            tar -Oxf dl/ddnsto-binary-lite-3.1.7.tar.gz ddnsto-binary-lite-3.1.7/ddnsto.x86_64 2>/dev/null | sha256sum || echo "Cannot extract x86_64"
-            tar -Oxf dl/ddnsto-binary-lite-3.1.7.tar.gz ddnsto-binary-lite-3.1.7/ddnsto.aarch64 2>/dev/null | sha256sum || echo "Cannot extract aarch64"
-          fi
-          echo "Directory structure of build_dir:"
-          find build_dir/target-*/ddnsto-binary*/ -type d 2>/dev/null | head -20
-          echo "Files in build_dir:"
-          find build_dir/target-*/ddnsto-binary*/ -type f -ls 2>/dev/null || echo "No files found"
-          echo "SHA256 of ddnstod in .pkgdir:"
-          find build_dir/target-*/ddnsto-binary*/ -name "ddnstod" -type f -exec sha256sum {} \; 2>/dev/null || echo "No ddnstod found"
-          echo "SHA256 of ddnsto.* binaries in build_dir:"
-          find build_dir/target-*/ddnsto-binary*/ -name "ddnsto.*" -type f -exec sha256sum {} \; 2>/dev/null || echo "No ddnsto.* found"
-
-          echo "=== Post-build check ==="
-          ls -la build_dir/target-*/ddnsto-binary*/ 2>/dev/null || echo "Build dir not found"
-          find bin/packages/ -name "ddnsto*.apk" 2>/dev/null || echo "No APK found"
 
           # 检查 APK 文件中的二进制哈希
           echo "=== Checking APK content ==="
@@ -469,21 +358,6 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
+          if-no-files-found: error
           name: ${{ matrix.arch_info.arch }}-apk-${{ matrix.ddnsto_type }}
           path: bin/packages/${{ matrix.arch_info.arch }}/packages_ci/*.apk
-
-      - name: Create release files
-        run: |
-          mkdir -p release/apk
-          tar -zcvf release/apk/${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}.tar.gz -C bin/packages/${{ matrix.arch_info.arch }}/ packages_ci
-
-      - name: Upload to release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: ncipollo/release-action@v1
-        with:
-          name: DDNSTO ${{ env.build_time }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.ref_name }}
-          allowUpdates: true
-          replacesArtifacts: false
-          artifacts: "release/apk/${{ matrix.arch_info.arch }}-${{ matrix.ddnsto_type }}.tar.gz"

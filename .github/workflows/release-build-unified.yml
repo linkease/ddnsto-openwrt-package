@@ -32,12 +32,9 @@ on:
         required: true
         default: true
         type: boolean
-  push:
-    tags:
-      - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -70,38 +67,30 @@ jobs:
           SDK_URLS_APK[mipsel_24kc]="https://downloads.openwrt.org/releases/25.12.2/targets/ramips/mt7621/openwrt-sdk-25.12.2-ramips-mt7621_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
 
           # 确定DDNSTO类型列表
-          if [ "${{ github.event_name }}" == "push" ]; then
-            ddnsto_types='["standard"]'
+          ddnsto_type_input="${{ github.event.inputs.ddnsto_type }}"
+          if [ "$ddnsto_type_input" == "all" ]; then
+            ddnsto_types='["standard","lite"]'
           else
-            ddnsto_type_input="${{ github.event.inputs.ddnsto_type }}"
-            if [ "$ddnsto_type_input" == "all" ]; then
-              ddnsto_types='["standard","lite"]'
-            else
-              ddnsto_types="[\"$ddnsto_type_input\"]"
-            fi
+            ddnsto_types="[\"$ddnsto_type_input\"]"
           fi
 
           # 确定架构列表
-          if [ "${{ github.event_name }}" == "push" ]; then
+          arches=()
+          if [ "${{ github.event.inputs.arch_aarch64 }}" == "true" ]; then
+            arches+=(aarch64_generic)
+          fi
+          if [ "${{ github.event.inputs.arch_arm }}" == "true" ]; then
+            arches+=(arm_cortex-a9)
+          fi
+          if [ "${{ github.event.inputs.arch_x86_64 }}" == "true" ]; then
+            arches+=(x86_64)
+          fi
+          if [ "${{ github.event.inputs.arch_mipsel }}" == "true" ]; then
+            arches+=(mipsel_24kc)
+          fi
+          # 如果没有选择任何架构，默认构建全部
+          if [ ${#arches[@]} -eq 0 ]; then
             arches=(aarch64_generic arm_cortex-a9 x86_64 mipsel_24kc)
-          else
-            arches=()
-            if [ "${{ github.event.inputs.arch_aarch64 }}" == "true" ]; then
-              arches+=(aarch64_generic)
-            fi
-            if [ "${{ github.event.inputs.arch_arm }}" == "true" ]; then
-              arches+=(arm_cortex-a9)
-            fi
-            if [ "${{ github.event.inputs.arch_x86_64 }}" == "true" ]; then
-              arches+=(x86_64)
-            fi
-            if [ "${{ github.event.inputs.arch_mipsel }}" == "true" ]; then
-              arches+=(mipsel_24kc)
-            fi
-            # 如果没有选择任何架构，默认构建全部
-            if [ ${#arches[@]} -eq 0 ]; then
-              arches=(aarch64_generic arm_cortex-a9 x86_64 mipsel_24kc)
-            fi
           fi
 
           # 构建矩阵JSON - 只包含架构和DDNSTO类型，IPK和APK在同一个runner中构建
@@ -198,6 +187,7 @@ jobs:
 
       - name: Build Packages
         run: |
+          set -euo pipefail
           for sdk in ~/sdk-ipk ~/sdk-apk; do
             # 确定包类型
             if [[ "$sdk" == *"ipk"* ]]; then
@@ -214,15 +204,6 @@ jobs:
 
             cd "$sdk"
 
-            # 清理旧的 ddnsto 构建目录和下载文件
-            echo "=== Cleaning old build directories ==="
-            rm -rf build_dir/target-*/ddnsto-binary*
-            rm -rf build_dir/target-*/.ddnsto-binary*
-            rm -f dl/ddnsto-binary*.tar.gz
-            rm -f dl/ddnsto-binary*.tar.gz.flock
-            rm -rf staging_dir/packages/*/ddnsto*
-            find bin/packages/ -name "ddnsto*.${PKG_TYPE}" -delete 2>/dev/null || true
-
             # 直接复制包到package目录
             rm -rf package/ddnsto
             mkdir -p package/ddnsto
@@ -234,6 +215,10 @@ jobs:
             # 配置
             echo "CONFIG_PACKAGE_ddnsto=m" >> .config
             make defconfig
+
+            # 使用当前 Makefile 中的构建目录、下载文件名和哈希。
+            make package/ddnsto/clean V=s
+            make package/ddnsto/download V=s
 
             # 构建前检查
             echo "=== Pre-build check ==="
@@ -265,43 +250,13 @@ jobs:
       - name: Upload IPK artifacts
         uses: actions/upload-artifact@v4
         with:
+          if-no-files-found: error
           name: ${{ matrix.config.arch }}-ipk-${{ matrix.config.ddnsto_type }}
           path: output/${{ matrix.config.arch }}/ipk/*.ipk
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
+          if-no-files-found: error
           name: ${{ matrix.config.arch }}-apk-${{ matrix.config.ddnsto_type }}
           path: output/${{ matrix.config.arch }}/apk/*.apk
-
-      - name: Create release files
-        run: |
-          mkdir -p release/ipk release/apk
-          if [ -d "output/${ARCH}/ipk" ] && [ "$(ls -A output/${ARCH}/ipk/*.ipk 2>/dev/null)" ]; then
-            tar -zcvf release/ipk/${ARCH}-${DDNSTO_TYPE}.tar.gz -C output/${ARCH}/ipk/ .
-          fi
-          if [ -d "output/${ARCH}/apk" ] && [ "$(ls -A output/${ARCH}/apk/*.apk 2>/dev/null)" ]; then
-            tar -zcvf release/apk/${ARCH}-${DDNSTO_TYPE}.tar.gz -C output/${ARCH}/apk/ .
-          fi
-
-      - name: Upload IPK to release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: ncipollo/release-action@v1
-        with:
-          name: DDNSTO ${{ env.build_time }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.ref_name }}
-          allowUpdates: true
-          replacesArtifacts: false
-          artifacts: "release/ipk/${{ matrix.config.arch }}-${{ matrix.config.ddnsto_type }}.tar.gz"
-
-      - name: Upload APK to release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: ncipollo/release-action@v1
-        with:
-          name: DDNSTO ${{ env.build_time }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.ref_name }}
-          allowUpdates: true
-          replacesArtifacts: false
-          artifacts: "release/apk/${{ matrix.config.arch }}-${{ matrix.config.ddnsto_type }}.tar.gz"
