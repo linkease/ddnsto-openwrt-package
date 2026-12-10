@@ -14,7 +14,7 @@ PKG_NAME:=ddnsto
 PKG_SOURCE_DATE:=4.2.9
 PKG_RELEASE:=1
 
-# 构建类型：standard 或 lite（保留包命名，lite 下载 Micro 二进制）
+# 构建类型：standard 或 lite（保留包命名，lite 下载 Lite 二进制）
 DDNSTO_TYPE?=standard
 
 # 调试信息
@@ -36,10 +36,10 @@ PKG_SOURCE_VERSION:=$(ARCH_HEXCODE)
 
 # 根据类型选择下载地址和文件名
 ifeq ($(DDNSTO_TYPE),lite)
-  PKG_SOURCE:=$(PKG_NAME)-micro-$(PKG_SOURCE_DATE).tar.gz
+  PKG_SOURCE:=$(PKG_NAME)-lite-$(PKG_SOURCE_DATE).tar.gz
   PKG_SOURCE_URL:=https://fw0.koolcenter.com/binary/ddnsto/linux-binary/
-  PKG_HASH:=9053b90fad120ba18120c6f49eac1f607d2d0bc7e8fbebfd0e932d8f0ed32261
-  PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-micro-$(PKG_SOURCE_DATE)
+  PKG_HASH:=25de0b221096a74db80c023c3a3be9168f27c49ad3822578486bddf1226e5a7e
+  PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-lite-$(PKG_SOURCE_DATE)
 else
   PKG_SOURCE:=$(PKG_NAME)-standard-$(PKG_SOURCE_DATE).tar.gz
   PKG_SOURCE_URL:=https://fw0.koolcenter.com/binary/ddnsto/linux-binary/

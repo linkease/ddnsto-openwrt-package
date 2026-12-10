@@ -30,16 +30,16 @@ def package_variables(flavor, arch):
 
 
 class BinarySourceTests(unittest.TestCase):
-    def test_micro_digest_matches_verified_download(self):
+    def test_lite_digest_matches_verified_download(self):
         self.assertEqual(package_variables("lite", "x86_64")["PKG_HASH"],
-                         "9053b90fad120ba18120c6f49eac1f607d2d0bc7e8fbebfd0e932d8f0ed32261")
+                         "25de0b221096a74db80c023c3a3be9168f27c49ad3822578486bddf1226e5a7e")
 
-    def test_lite_downloads_micro_without_renaming_package(self):
+    def test_lite_downloads_lite_without_renaming_package(self):
         for arch in ("x86_64", "aarch64", "arm", "mipsel"):
             with self.subTest(arch=arch):
                 values = package_variables("lite", arch)
-                self.assertEqual(values["PKG_SOURCE"], "ddnsto-micro-4.2.9.tar.gz")
-                self.assertEqual(values["PKG_BUILD_DIR"], "/build/ddnsto-micro-4.2.9")
+                self.assertEqual(values["PKG_SOURCE"], "ddnsto-lite-4.2.9.tar.gz")
+                self.assertEqual(values["PKG_BUILD_DIR"], "/build/ddnsto-lite-4.2.9")
                 self.assertEqual(values["PKG_NAME"], "ddnsto")
                 self.assertEqual(values["PKG_ARCH_DDNSTO"], arch)
                 self.assertEqual(values["PKG_SOURCE_URL"],
