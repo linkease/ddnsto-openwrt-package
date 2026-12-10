@@ -61,7 +61,11 @@ opkg install ddnsto luci-app-ddnsto
 1. 启用 WebDAV
 2. 设置端口（默认 3033）
 3. 设置用户名和密码
-4. 选择共享路径
+4. 选择已检测到的挂载目录，或手动输入已有目录的绝对路径。
+
+`block-mount` 是可选的磁盘发现工具，不再是 LuCI 包的强制依赖。没有 `/sbin/block` 时，
+页面保留 Token、启停及配置功能，磁盘建议列表为空，已保存的共享路径不变。
+此修改不为客户端增加 WebDAV 能力；是否支持共享仍由客户端版本决定。
 
 ### 软件更新
 
@@ -108,7 +112,21 @@ uci commit ddnsto
 
 ## 编译
 
-### 当前打包基线（2026-10-29）
+### LuCI 可选磁盘发现（2026-12-10）
+
+LuCI 包修订为 4.2.8-r2，移除强制 `block-mount`，缺少工具时不执行磁盘探测。
+目录输入框源码在兄弟仓库 `ddnsto-openwrt-web`，由 `pnpm build` 生成并同步包内 `index.js`。
+本次只更新源码与包目录，未构建或发布新的 IPK/APK；下载站已有包的依赖不会自动改变。
+
+Lua 5.1 回归：
+
+```sh
+lua tests/optional_mounts.lua luci-app-ddnsto/luasrc/controller/ddnsto.lua
+lua tests/config_response.lua luci-app-ddnsto/luasrc/controller/ddnsto.lua
+lua tests/luci_routes.lua luci-app-ddnsto/luasrc/controller/ddnsto.lua
+```
+
+### 历史打包基线（2026-10-29）
 
 - 核心 Standard 客户端：4.2.8，沿用远端提交 `fb34198` 的下载地址和 SHA-256。
 - LuCI 包：4.2.8-r1；静态 `index.js` 由兄弟仓库 `ddnsto-openwrt-web` 的 `6f07ede` 执行 `pnpm build` 生成，包含最新设置页及官网/控制台跳转统计。

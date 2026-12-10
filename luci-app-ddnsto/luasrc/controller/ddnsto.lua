@@ -538,9 +538,10 @@ local function read_config()
     cfg.deviceId = did
   end
 
-  -- Get mounts (via block info)
+  -- Optional disk suggestions; basic configuration does not require block-mount.
   local mounts = {}
-  local block = io.popen("/sbin/block info", "r")
+  local fs = require "nixio.fs"
+  local block = fs.access("/sbin/block", "x") and io.popen("/sbin/block info 2>/dev/null", "r")
   if block then
     while true do
       local ln = block:read("*l")
