@@ -112,6 +112,12 @@ uci commit ddnsto
 
 ## 编译
 
+### LuCI 安装钩子兼容（2026-12-14）
+
+- LuCI 包修订为 4.2.8-r4，兼容 Kwrt 25.12-SNAPSHOT 先执行并删除 `uci-defaults`、再执行 `postinst-pkg` 的顺序。
+- 包内显式定义安装钩子，加载 `50_luci-ddnsto` 前检查文件是否存在，避免初始化脚本已被清理时出现 `can't open`。保留旧版 OpenWrt 的初始化流程、离线安装延迟执行与缓存清理行为。
+- 回归验证：`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`，覆盖两种执行顺序、重复执行、离线安装及初始化失败保留脚本；不替代 SDK 构建及路由器真机验收。
+
 ### LuCI 界面同步（2026-12-14）
 
 - LuCI 包修订为 4.2.8-r3；`index.js` 由兄弟仓库 `ddnsto-openwrt-web` 的 `a102064` 执行 `pnpm build` 生成，本次构建无额外 chunk。
