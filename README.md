@@ -289,8 +289,17 @@ APK 工作流参考 [linkease/openwrt-app-actions](https://github.com/linkease/o
 
 缓存仅保存 SDK 压缩包、依赖源码下载和 ccache，不复用修改过的 staging_dir、包产物或 feeds 工作树，避免 standard/lite 产物混用。feeds 只保留 SDK 自带 base、LuCI 与本仓库，安装 ddnsto/luci-app-ddnsto 及其依赖；保留 zh-cn 翻译别名。编译前确认 SDK 架构及 APK 格式。
 
-下载与编译单独显示，失败后以单线程 V=s 重试并上传 build-logs、SDK logs 和配置；无 ddnsto 或 luci-app-ddnsto APK 时直接失败。SDK 的选择、下载验签及构建分别在 `.github/scripts/apk_sdk.py`、`prepare-apk-sdk.sh`、`build-apk.sh`。任务总限时 60 分钟，固定 SDK 下载 curl 单次最多 1800 秒并有限重试。
+下载与编译单独显示，失败后以单线程 V=s 重试并上传 build-logs、SDK logs 和配置；无 ddnsto 或 luci-app-ddnsto APK 时直接失败。SDK 的选择、下载验签及构建分别在 `.github/scripts/apk_sdk.py`、`prepare-apk-sdk.sh`、`build-apk.sh`。任务总限时 60 分钟，固定 SDK 使用 aria2 的 8 连接分段下载和断点续传，整个 SDK 下载最多 20 分钟；保持 GPG 与 SHA256 双重校验。
 
 旧 `.github/scripts/setup-sdk.sh` 和对应测试保留作历史排障参考，已不被工作流使用。旧运行 `52896409027` 在滚动 SDK 下载阶段长时间无输出后被取消；`52905466563` 显示 CDN 下载清单三次中途断开；新方案消除对滚动 SNAPSHOT 清单和启动时 SDK 解析的依赖。
 
 本地检查：`python3 -m unittest discover -s tests -v`、两个新 Shell 脚本的 `bash -n`、`actionlint .github/workflows/release-build.yml`。自动测试与工作流语法检查不等于 APK 真机安装通过；APK 包对具体 25.12/SNAPSHOT 固件的运行兼容性仍需实机验收。
+
+
+### SDK 下载加速与共享缓存
+
+`prepare-apk-sdk` 任务按架构运行一次，不带 standard/lite 维度。缓存未命中时用 aria2 8 连接下载固定文件，下载和签名校验通过后立即通过 `actions/cache/save` 保存 SDK 与签名清单；不等待包编译成功。缓存键包含 SDK SHA256 和公钥文件哈希。
+
+后续 standard/lite 构建任务仅恢复同一份缓存，使用 `prepare-apk-sdk.sh unpack` 离线复验、解包，不再各自访问 OpenWrt 下载 SDK 或签名清单。缓存缺失、哈希错误或签名无效会明确失败，不把未验证文件用于构建。`download` 模式只准备并验证缓存，不解包。
+
+2026-12-31 本机 8 连接取样约 1.2 MiB/s，相比此前单连接日志约 90 KB/s 有明显改善；网络吞吐会波动，不保证固定倍数。27 项测试及工作流静态检查通过，其中新测试覆盖下载/解包分离、离线缓存复用、缓存缺失、文件损坏和签名失败。实际 APK 构建结果仍需以 Actions 运行记录为准。

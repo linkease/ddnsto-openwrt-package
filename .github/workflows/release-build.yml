@@ -122,11 +122,52 @@ jobs:
           fi
 
   # Fixed release SDK, following linkease/openwrt-app-actions.
+  prepare-apk-sdk:
+    name: Prepare APK SDK ${{ matrix.arch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: setup
+    if: github.event.inputs.build_type == 'apk_only' || github.event.inputs.build_type == 'all' || github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJson(needs.setup.outputs.archs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select SDK
+        id: sdk
+        env:
+          SDK_ARCH: ${{ matrix.arch }}
+        run: |
+          python3 .github/scripts/apk_sdk.py "$SDK_ARCH" | tee -a "$GITHUB_ENV" >> "$GITHUB_OUTPUT"
+          echo "SDK_ARCH=$SDK_ARCH" >> "$GITHUB_ENV"
+          echo "SDK_DIR=$RUNNER_TEMP/openwrt-sdk-apk" >> "$GITHUB_ENV"
+          echo "SDK_CACHE=$GITHUB_WORKSPACE/.cache/apk-sdk" >> "$GITHUB_ENV"
+      - name: Restore SDK cache
+        id: sdk-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/apk-sdk
+          key: apk-sdk-v2-${{ runner.os }}-${{ steps.sdk.outputs.SDK_SHA256 }}-${{ hashFiles('.github/sdk/openwrt-build.asc') }}
+      - name: Install parallel downloader
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y aria2
+      - name: Download and authenticate SDK once per architecture
+        run: bash .github/scripts/prepare-apk-sdk.sh download
+      - name: Save verified SDK immediately
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/apk-sdk
+          key: apk-sdk-v2-${{ runner.os }}-${{ steps.sdk.outputs.SDK_SHA256 }}-${{ hashFiles('.github/sdk/openwrt-build.asc') }}
+
   build-apk:
     name: Build APK ${{ matrix.arch }} (${{ matrix.ddnsto_type }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    needs: setup
+    needs: [setup, prepare-apk-sdk]
     if: github.event.inputs.build_type == 'apk_only' || github.event.inputs.build_type == 'all' || github.event_name == 'push'
     strategy:
       fail-fast: false
@@ -169,14 +210,15 @@ jobs:
             zlib1g-dev libssl-dev python3 python3-setuptools rsync unzip file wget \
             curl zstd ccache flex bison gperf swig libelf-dev xsltproc
 
-      - name: Restore verified SDK archive
-        uses: actions/cache@v4
+      - name: Restore prepared SDK archive
+        uses: actions/cache/restore@v4
         with:
           path: .cache/apk-sdk
-          key: apk-sdk-${{ runner.os }}-${{ steps.sdk.outputs.SDK_SHA256 }}
+          key: apk-sdk-v2-${{ runner.os }}-${{ steps.sdk.outputs.SDK_SHA256 }}-${{ hashFiles('.github/sdk/openwrt-build.asc') }}
+          fail-on-cache-miss: true
 
-      - name: Download, verify and unpack SDK
-        run: bash .github/scripts/prepare-apk-sdk.sh
+      - name: Verify and unpack shared SDK without external downloads
+        run: bash .github/scripts/prepare-apk-sdk.sh unpack
 
       - name: Restore source downloads
         uses: actions/cache@v4
