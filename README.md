@@ -286,8 +286,11 @@ LuCI 控制器提供以下 RESTful API：
 APK 任务现在固定使用已核对的 SDK action 提交 `e5a7a785f68f186280df480e9a53fef1c6d8a6ac`，仅用 `.github/scripts/setup-sdk.sh` 替换 Docker 镜像中的 `/builder/setup.sh`。后续 feeds 和编译流程保持上游实现；IPK action 不变。临时 action checkout 在 `.github/actions/apk-sdk`，不提交其源码。
 
 - 输出下载 URL、尝试次数、进度及阶段名称。
-- 每次校验清单下载总限时 120 秒，SDK 总限时 600 秒，网络等待限时 30 秒；每个文件最多 3 次尝试，间隔 5 秒，失败的临时文件不复用。
+- 每次校验清单下载总限时 120 秒，SDK 总限时 600 秒，网络等待限时 30 秒；每个源的每个文件最多 3 次尝试，间隔 5 秒，同一源断线后使用 wget --continue 续传。
+- 默认依次尝试 downloads.openwrt.org、mirrors.ustc.edu.cn/openwrt 以及镜像原 FILE_HOST（去重）。切换源时清理临时文件，重新获取并验签清单与签名，下载并校验对应 SDK；不跨源拼接字节。可用 SDK_DOWNLOAD_HOSTS 显式设置测试源列表。
 - APK job 上限 60 分钟；网络长期不可用时明确失败，不无限等待。
 - 必须通过 OpenWrt 原有公钥的 GPG 验签，从已验签清单匹配唯一 SDK 文件，下载后 SHA256 校验通过才解包。不通过设置信任级别、跳过验签或跳过哈希来消除警告。
 
 本地验证：`python3 -m unittest discover -s tests -v` 和 `bash -n .github/scripts/setup-sdk.sh`。下载回归用模拟网络/GPG响应与真实 SHA256、tar、timeout 验证正常解包、部分下载重试、挂起超时、重试耗尽、无匹配/多匹配、签名失败及文件损坏。模拟测试不等于真实 SDK APK 编译通过；工作流发布后需运行 x86_64 standard/lite APK 任务，检查产物，再扩大架构矩阵。
+
+2026-12-31 后续运行 `52905466563` 明确记录 CDN 三次中途关闭连接（24%、86%、5%），而非编译错误。补充同源续传和整套签名快照切换源，回归覆盖断线续传及主源不可用后的备用源下载；18 项本地测试通过。实际 Actions 结果仍以对应运行记录为准。中科大镜像使用说明：https://mirrors.ustc.edu.cn/help/openwrt.html 。

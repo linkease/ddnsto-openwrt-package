@@ -38,6 +38,7 @@ class SDKSetupTests(unittest.TestCase):
         self.env = dict(os.environ, PATH=str(tools) + ':' + os.environ['PATH'],
                         FIXTURE_SOURCE=str(self.source), FIXTURE_LOG=str(self.log),
                         SDK_KEYS_DIR=str(keys), FILE_HOST='https://fixture.invalid',
+                        SDK_DOWNLOAD_HOSTS='https://fixture.invalid',
                         DOWNLOAD_FILE=r'sdk-.*Linux-x86_64.tar.[xz|zst]',
                         SDK_DOWNLOAD_ATTEMPTS='2', SDK_RETRY_DELAY='0',
                         SDK_DOWNLOAD_TIMEOUT='1')
@@ -47,6 +48,15 @@ import os, pathlib, shutil, sys, time
 args=sys.argv[1:]; name=args[-1].rsplit('/',1)[-1]
 log=pathlib.Path(os.environ['FIXTURE_LOG'])
 with log.open('a') as f: f.write(name+'\\n')
+with pathlib.Path(str(log)+'.urls').open('a') as f: f.write(args[-1]+'\\n')
+if os.environ.get('FAIL_PRIMARY') and args[-1].startswith('https://fixture.invalid/'):
+ sys.exit(8)
+if os.environ.get('REQUIRE_RESUME') and name.endswith('.tar.xz'):
+ dest=pathlib.Path(args[args.index('-O')+1]); content=(pathlib.Path(os.environ['FIXTURE_SOURCE'])/name).read_bytes()
+ if log.read_text().splitlines().count(name)==1:
+  dest.write_bytes(content[:len(content)//2]);sys.exit(8)
+ if '--continue' not in args or not dest.exists() or not content.startswith(dest.read_bytes()):sys.exit(8)
+ dest.write_bytes(content);sys.exit(0)
 if name.endswith('.tar.xz'):
  if os.environ.get('HANG'): time.sleep(10)
  if os.environ.get('FAIL_DOWNLOAD'): sys.exit(8)
@@ -101,6 +111,21 @@ exit 0
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('exactly one SDK', result.stdout)
         self.assertNotIn(ARCHIVE, self.log.read_text())
+
+    def test_interrupted_download_resumes_verified_bytes(self):
+        result = self.run_setup(REQUIRE_RESUME='1')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.log.read_text().splitlines().count(ARCHIVE), 2)
+        self.assertEqual((self.work / 'ready').read_text(), 'ok')
+
+    def test_unavailable_source_switches_whole_signed_manifest_pair(self):
+        result = self.run_setup(FAIL_PRIMARY='1', SDK_DOWNLOAD_HOSTS=
+                                'https://fixture.invalid https://backup.invalid')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        urls = Path(str(self.log) + '.urls').read_text().splitlines()
+        self.assertTrue(any('backup.invalid' in u and u.endswith('/sha256sums') for u in urls))
+        self.assertTrue(any('backup.invalid' in u and u.endswith('/sha256sums.asc') for u in urls))
+        self.assertFalse(any('fixture.invalid' in u and u.endswith('/sha256sums.asc') for u in urls))
 
     def test_missing_sdk_is_rejected_before_download(self):
         (self.source / 'sha256sums').write_text('0' * 64 + ' *other-image.tar.xz\n')
