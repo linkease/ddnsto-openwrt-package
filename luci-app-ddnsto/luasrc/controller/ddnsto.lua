@@ -940,10 +940,17 @@ function api_onboarding_start()
   uci:set("ddnsto", sid, "token", token)
   uci:set("ddnsto", sid, "enabled", "1")
   uci:set("ddnsto", sid, "feat_enabled", "0")
-  uci:commit("ddnsto")
+  if not uci:commit("ddnsto") then
+    return bad_request("配置保存失败，请重试")
+  end
 
-  local rc = sys.call("/etc/init.d/ddnsto restart >/dev/null 2>&1")
-  write_json({ ok = (rc == 0), rc = rc })
+  -- The request may be carried by the daemon being restarted.
+  local rc = sys.call("(sleep 3; /etc/init.d/ddnsto restart) </dev/null >/dev/null 2>&1 &")
+  if rc ~= 0 then
+    return bad_request("配置已保存，但未能安排服务重启，请手动重启 DDNSTO")
+  end
+  write_json({ ok = true, restart_pending = true })
+  http.close()
 end
 
 function api_onboarding_address()

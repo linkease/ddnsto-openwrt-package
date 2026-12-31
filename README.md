@@ -136,6 +136,7 @@ Lua 5.1 回归：
 ```sh
 lua tests/optional_mounts.lua luci-app-ddnsto/luasrc/controller/ddnsto.lua
 lua tests/config_response.lua luci-app-ddnsto/luasrc/controller/ddnsto.lua
+lua tests/onboarding_response.lua luci-app-ddnsto/luasrc/controller/ddnsto.lua
 lua tests/luci_routes.lua luci-app-ddnsto/luasrc/controller/ddnsto.lua
 ```
 
@@ -256,3 +257,15 @@ LuCI 控制器提供以下 RESTful API：
 ## 问题反馈
 
 如有问题，请提交 Issue 或联系维护者。
+
+### 扫码绑定重启与恢复（2026-12-31）
+
+`onboarding/start` 保存 UCI 后安排约 3 秒延迟重启，先返回
+`{ "ok": true, "restart_pending": true }`。扫码向导和重新配置弹窗只提交一次，
+随后在 60 秒内等待连接恢复，核对保存的 Token、运行状态及设备 ID。
+网络错误或 502/503/504 可重试读取；登录失效、配置保存失败及账号不匹配直接提示。
+请求响应丢失不等于保存失败，不自动重放写请求。换账号后原域名可能无法恢复，
+此时需要从路由器局域网地址确认配置。前端不再将 HTML 错误页直接解析为 JSON。
+
+验收应覆盖局域网和 DDNSTO 域名访问，以及同账号和换账号绑定。
+包目录和自动化测试通过不代表完成 IPK/APK 构建、真机扫码验收或公网发布。
