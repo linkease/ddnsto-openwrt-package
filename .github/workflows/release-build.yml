@@ -121,7 +121,7 @@ jobs:
             fi
           fi
 
-  # 构建 APK (SNAPSHOT)
+  # Fixed release SDK, following linkease/openwrt-app-actions.
   build-apk:
     name: Build APK ${{ matrix.arch }} (${{ matrix.ddnsto_type }})
     runs-on: ubuntu-24.04
@@ -133,8 +133,6 @@ jobs:
       matrix:
         arch: ${{ fromJson(needs.setup.outputs.archs) }}
         ddnsto_type: ${{ fromJson(needs.setup.outputs.ddnsto_types) }}
-        sdk:
-          - SNAPSHOT
 
     steps:
       - uses: actions/checkout@v4
@@ -153,32 +151,74 @@ jobs:
           sed -i "s/DDNSTO_TYPE?=standard/DDNSTO_TYPE=${{ matrix.ddnsto_type }}/" ddnsto/Makefile
           grep "DDNSTO_TYPE" ddnsto/Makefile | head -1
 
-      # Pin the compiler action used by the failing run; override only SDK download.
-      - name: Checkout APK SDK action
-        uses: actions/checkout@v4
-        with:
-          repository: sbwml/openwrt-gh-action-sdk
-          ref: e5a7a785f68f186280df480e9a53fef1c6d8a6ac
-          path: .github/actions/apk-sdk
-          persist-credentials: false
-
-      - name: Install bounded SDK downloader
-        run: |
-          cp .github/scripts/setup-sdk.sh .github/actions/apk-sdk/ddnsto-sdk-setup.sh
-          printf '\nCOPY --chown=1000:1000 ddnsto-sdk-setup.sh /builder/setup.sh\n' >> .github/actions/apk-sdk/Dockerfile
-
-      - name: Build Packages (APK)
-        uses: ./.github/actions/apk-sdk
+      - name: Select fixed APK SDK
+        id: sdk
         env:
-          ARCH: ${{ matrix.arch }}-${{ matrix.sdk }}
-          FEEDNAME: packages_ci
-          PACKAGES: luci-app-ddnsto
-          NO_REFRESH_CHECK: true
+          SDK_ARCH: ${{ matrix.arch }}
+        run: |
+          python3 .github/scripts/apk_sdk.py "$SDK_ARCH" | tee -a "$GITHUB_ENV" >> "$GITHUB_OUTPUT"
+          echo "SDK_ARCH=$SDK_ARCH" >> "$GITHUB_ENV"
+          echo "SDK_DIR=$RUNNER_TEMP/openwrt-sdk-apk" >> "$GITHUB_ENV"
+          echo "SDK_CACHE=$GITHUB_WORKSPACE/.cache/apk-sdk" >> "$GITHUB_ENV"
+          echo "SOURCE_CACHE=$GITHUB_WORKSPACE/.cache/downloads" >> "$GITHUB_ENV"
+
+      - name: Install SDK build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gawk gettext git libncurses-dev \
+            zlib1g-dev libssl-dev python3 python3-setuptools rsync unzip file wget \
+            curl zstd ccache flex bison gperf swig libelf-dev xsltproc
+
+      - name: Restore verified SDK archive
+        uses: actions/cache@v4
+        with:
+          path: .cache/apk-sdk
+          key: apk-sdk-${{ runner.os }}-${{ steps.sdk.outputs.SDK_SHA256 }}
+
+      - name: Download, verify and unpack SDK
+        run: bash .github/scripts/prepare-apk-sdk.sh
+
+      - name: Restore source downloads
+        uses: actions/cache@v4
+        with:
+          path: .cache/downloads
+          key: apk-dl-${{ matrix.arch }}-${{ matrix.ddnsto_type }}-${{ hashFiles('ddnsto/Makefile', 'luci-app-ddnsto/Makefile') }}
+          restore-keys: |
+            apk-dl-${{ matrix.arch }}-${{ matrix.ddnsto_type }}-
+
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.SDK_DIR }}/.ccache
+          key: apk-ccache-${{ steps.sdk.outputs.SDK_SHA256 }}-${{ matrix.ddnsto_type }}-${{ github.run_id }}
+          restore-keys: |
+            apk-ccache-${{ steps.sdk.outputs.SDK_SHA256 }}-${{ matrix.ddnsto_type }}-
+
+      - name: Prepare feeds and package selection
+        run: bash .github/scripts/build-apk.sh prepare
+
+      - name: Download package sources
+        run: bash .github/scripts/build-apk.sh download
+
+      - name: Compile APK packages
+        run: bash .github/scripts/build-apk.sh compile
+
+      - name: Upload APK diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.arch }}-apk-${{ matrix.ddnsto_type }}-logs
+          path: |
+            build-logs/
+            ${{ env.SDK_DIR }}/logs/
+            ${{ env.SDK_DIR }}/.config
+            ${{ env.SDK_DIR }}/feeds.conf
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.arch }}-apk-${{ matrix.ddnsto_type }}
+          if-no-files-found: error
           path: |
             bin/packages/${{ matrix.arch }}/packages_ci/*.apk
 
@@ -293,7 +333,7 @@ jobs:
 
             ### 构建基线
             - OpenWrt 21.02 SDK (ipk 包格式，面向旧固件兼容)
-            - OpenWrt SNAPSHOT (apk 包格式)
+            - OpenWrt 25.12.2 SDK (apk 包格式)
             - 具体固件的安装与运行兼容性需在目标设备验证。
 
             ### 支持的架构
@@ -309,7 +349,7 @@ jobs:
             opkg install ddnsto luci-app-ddnsto
             ```
 
-            **OpenWrt SNAPSHOT (apk):**
+            **使用 apk 的固件:**
             ```bash
             apk add ddnsto luci-app-ddnsto
             ```

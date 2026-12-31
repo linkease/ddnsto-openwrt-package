@@ -1,0 +1,22 @@
+{
+  "x86_64": {
+    "filename": "openwrt-sdk-25.12.2-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst",
+    "sha256": "4abb32a6dd05f80c24fc1a487a94b1f5f0a5d4cd560ff3dd8c1bf77793a2d5dc",
+    "url": "https://downloads.openwrt.org/releases/25.12.2/targets/x86/64/openwrt-sdk-25.12.2-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
+  },
+  "aarch64_generic": {
+    "filename": "openwrt-sdk-25.12.2-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst",
+    "sha256": "0d7e35cbacc8cae584392a7e9def99b9b3eea1d02df517dd47ffe5e8ded04734",
+    "url": "https://downloads.openwrt.org/releases/25.12.2/targets/armsr/armv8/openwrt-sdk-25.12.2-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
+  },
+  "arm_cortex-a9": {
+    "filename": "openwrt-sdk-25.12.2-bcm53xx-generic_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst",
+    "sha256": "3cea0cd0af272271d7f6c36dff5e645493e374644e0948546e321449cd70ef62",
+    "url": "https://downloads.openwrt.org/releases/25.12.2/targets/bcm53xx/generic/openwrt-sdk-25.12.2-bcm53xx-generic_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst"
+  },
+  "mipsel_24kc": {
+    "filename": "openwrt-sdk-25.12.2-ramips-mt7620_gcc-14.3.0_musl.Linux-x86_64.tar.zst",
+    "sha256": "86819993aea152eae01822a564205623d59cf8cfaa9960c21ca18312d22f2109",
+    "url": "https://downloads.openwrt.org/releases/25.12.2/targets/ramips/mt7620/openwrt-sdk-25.12.2-ramips-mt7620_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
+  }
+}

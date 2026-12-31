@@ -279,18 +279,18 @@ LuCI 控制器提供以下 RESTful API：
 但仍核对精确 origin、父窗口、requestId 和 operationId，不能改为通配消息接收。
 
 
-## APK CI 的 SDK 下载诊断
+## APK CI：固定发行版 SDK
 
-`release-build.yml` 的 APK 任务使用 OpenWrt SNAPSHOT SDK；镜像启动后才下载完整 SDK。日志中的 `Good signature` 表示校验清单的签名通过，不表示 SDK 已下载或开始编译。2026-12-31 的任务在此后约 40 分钟无输出并被取消，同次 IPK 成功；下载 CDN 的独立探测也出现明显低速，但旧日志不足以确定当时具体网络故障。
+APK 工作流参考 [linkease/openwrt-app-actions](https://github.com/linkease/openwrt-app-actions/blob/e0b2704c1b6f3c049f18815374f44ac9efc2f752/.github/workflows/main.yml)，使用固定 OpenWrt 25.12.2 SDK，在 Ubuntu 24.04 runner 直接编译，不再调用滚动 SNAPSHOT 容器的 setup.sh。IPK 仍使用原 21.02 SDK action。
 
-APK 任务现在固定使用已核对的 SDK action 提交 `e5a7a785f68f186280df480e9a53fef1c6d8a6ac`，仅用 `.github/scripts/setup-sdk.sh` 替换 Docker 镜像中的 `/builder/setup.sh`。后续 feeds 和编译流程保持上游实现；IPK action 不变。临时 action checkout 在 `.github/actions/apk-sdk`，不提交其源码。
+四架构锁文件为 `.github/sdk/apk-25.12.2.json`，包含完整 SDK URL、文件名和 SHA256。x86_64 对应 x86/64，aarch64_generic 对应 armsr/armv8，arm_cortex-a9 对应 bcm53xx/generic，mipsel_24kc 对应 ramips/mt7620；没有照搬参考的 Cortex-A7 替代现有 A9。
 
-- 输出下载 URL、尝试次数、进度及阶段名称。
-- 每次校验清单下载总限时 120 秒，SDK 总限时 600 秒，网络等待限时 30 秒；每个源的每个文件最多 3 次尝试，间隔 5 秒，同一源断线后使用 wget --continue 续传。
-- 默认依次尝试 downloads.openwrt.org、mirrors.ustc.edu.cn/openwrt 以及镜像原 FILE_HOST（去重）。切换源时清理临时文件，重新获取并验签清单与签名，下载并校验对应 SDK；不跨源拼接字节。可用 SDK_DOWNLOAD_HOSTS 显式设置测试源列表。
-- APK job 上限 60 分钟；网络长期不可用时明确失败，不无限等待。
-- 必须通过 OpenWrt 原有公钥的 GPG 验签，从已验签清单匹配唯一 SDK 文件，下载后 SHA256 校验通过才解包。不通过设置信任级别、跳过验签或跳过哈希来消除警告。
+四份发行版 sha256sums 在 2026-12-31 已用 OpenWrt Build System 公钥验签确认。公钥来自 openwrt/docker 提交 `7827b9846346442ba9289cf0d3392d68fefa7606`，主指纹 `8A8BC12F46B836C0F9CDB36F1D537747742E911`。每次构建仍校验发行版清单签名和 SDK 哈希，缓存恢复也检查固定哈希；损坏缓存会丢弃并重新下载。
 
-本地验证：`python3 -m unittest discover -s tests -v` 和 `bash -n .github/scripts/setup-sdk.sh`。下载回归用模拟网络/GPG响应与真实 SHA256、tar、timeout 验证正常解包、部分下载重试、挂起超时、重试耗尽、无匹配/多匹配、签名失败及文件损坏。模拟测试不等于真实 SDK APK 编译通过；工作流发布后需运行 x86_64 standard/lite APK 任务，检查产物，再扩大架构矩阵。
+缓存仅保存 SDK 压缩包、依赖源码下载和 ccache，不复用修改过的 staging_dir、包产物或 feeds 工作树，避免 standard/lite 产物混用。feeds 只保留 SDK 自带 base、LuCI 与本仓库，安装 ddnsto/luci-app-ddnsto 及其依赖；保留 zh-cn 翻译别名。编译前确认 SDK 架构及 APK 格式。
 
-2026-12-31 后续运行 `52905466563` 明确记录 CDN 三次中途关闭连接（24%、86%、5%），而非编译错误。补充同源续传和整套签名快照切换源，回归覆盖断线续传及主源不可用后的备用源下载；18 项本地测试通过。实际 Actions 结果仍以对应运行记录为准。中科大镜像使用说明：https://mirrors.ustc.edu.cn/help/openwrt.html 。
+下载与编译单独显示，失败后以单线程 V=s 重试并上传 build-logs、SDK logs 和配置；无 ddnsto 或 luci-app-ddnsto APK 时直接失败。SDK 的选择、下载验签及构建分别在 `.github/scripts/apk_sdk.py`、`prepare-apk-sdk.sh`、`build-apk.sh`。任务总限时 60 分钟，固定 SDK 下载 curl 单次最多 1800 秒并有限重试。
+
+旧 `.github/scripts/setup-sdk.sh` 和对应测试保留作历史排障参考，已不被工作流使用。旧运行 `52896409027` 在滚动 SDK 下载阶段长时间无输出后被取消；`52905466563` 显示 CDN 下载清单三次中途断开；新方案消除对滚动 SNAPSHOT 清单和启动时 SDK 解析的依赖。
+
+本地检查：`python3 -m unittest discover -s tests -v`、两个新 Shell 脚本的 `bash -n`、`actionlint .github/workflows/release-build.yml`。自动测试与工作流语法检查不等于 APK 真机安装通过；APK 包对具体 25.12/SNAPSHOT 固件的运行兼容性仍需实机验收。
