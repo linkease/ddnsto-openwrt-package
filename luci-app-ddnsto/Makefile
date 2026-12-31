@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 LUCI_TITLE:=LuCI support for ddnsto
 LUCI_DEPENDS:=+ddnsto
 LUCI_PKGARCH:=all
-PKG_VERSION:=4.2.8-r4
+PKG_VERSION:=4.2.9-r1
 PKG_RELEASE:=
 
 # Kwrt runs uci-defaults before postinst-pkg; older OpenWrt runs them after it.
