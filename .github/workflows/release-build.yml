@@ -125,6 +125,7 @@ jobs:
   build-apk:
     name: Build APK ${{ matrix.arch }} (${{ matrix.ddnsto_type }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     needs: setup
     if: github.event.inputs.build_type == 'apk_only' || github.event.inputs.build_type == 'all' || github.event_name == 'push'
     strategy:
@@ -152,8 +153,22 @@ jobs:
           sed -i "s/DDNSTO_TYPE?=standard/DDNSTO_TYPE=${{ matrix.ddnsto_type }}/" ddnsto/Makefile
           grep "DDNSTO_TYPE" ddnsto/Makefile | head -1
 
+      # Pin the compiler action used by the failing run; override only SDK download.
+      - name: Checkout APK SDK action
+        uses: actions/checkout@v4
+        with:
+          repository: sbwml/openwrt-gh-action-sdk
+          ref: e5a7a785f68f186280df480e9a53fef1c6d8a6ac
+          path: .github/actions/apk-sdk
+          persist-credentials: false
+
+      - name: Install bounded SDK downloader
+        run: |
+          cp .github/scripts/setup-sdk.sh .github/actions/apk-sdk/ddnsto-sdk-setup.sh
+          printf '\nCOPY --chown=1000:1000 ddnsto-sdk-setup.sh /builder/setup.sh\n' >> .github/actions/apk-sdk/Dockerfile
+
       - name: Build Packages (APK)
-        uses: sbwml/openwrt-gh-action-sdk@go1.25
+        uses: ./.github/actions/apk-sdk
         env:
           ARCH: ${{ matrix.arch }}-${{ matrix.sdk }}
           FEEDNAME: packages_ci

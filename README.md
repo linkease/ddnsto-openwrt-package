@@ -277,3 +277,17 @@ LuCI 控制器提供以下 RESTful API：
 不再自动回退 `/bind/#/auth` 或接收旧扫码授权消息。关闭重开会创建新的请求。
 扫码后的域名配置步骤仍使用现有域名接口。云端扫码页无需父域名白名单，
 但仍核对精确 origin、父窗口、requestId 和 operationId，不能改为通配消息接收。
+
+
+## APK CI 的 SDK 下载诊断
+
+`release-build.yml` 的 APK 任务使用 OpenWrt SNAPSHOT SDK；镜像启动后才下载完整 SDK。日志中的 `Good signature` 表示校验清单的签名通过，不表示 SDK 已下载或开始编译。2026-12-31 的任务在此后约 40 分钟无输出并被取消，同次 IPK 成功；下载 CDN 的独立探测也出现明显低速，但旧日志不足以确定当时具体网络故障。
+
+APK 任务现在固定使用已核对的 SDK action 提交 `e5a7a785f68f186280df480e9a53fef1c6d8a6ac`，仅用 `.github/scripts/setup-sdk.sh` 替换 Docker 镜像中的 `/builder/setup.sh`。后续 feeds 和编译流程保持上游实现；IPK action 不变。临时 action checkout 在 `.github/actions/apk-sdk`，不提交其源码。
+
+- 输出下载 URL、尝试次数、进度及阶段名称。
+- 每次校验清单下载总限时 120 秒，SDK 总限时 600 秒，网络等待限时 30 秒；每个文件最多 3 次尝试，间隔 5 秒，失败的临时文件不复用。
+- APK job 上限 60 分钟；网络长期不可用时明确失败，不无限等待。
+- 必须通过 OpenWrt 原有公钥的 GPG 验签，从已验签清单匹配唯一 SDK 文件，下载后 SHA256 校验通过才解包。不通过设置信任级别、跳过验签或跳过哈希来消除警告。
+
+本地验证：`python3 -m unittest discover -s tests -v` 和 `bash -n .github/scripts/setup-sdk.sh`。下载回归用模拟网络/GPG响应与真实 SHA256、tar、timeout 验证正常解包、部分下载重试、挂起超时、重试耗尽、无匹配/多匹配、签名失败及文件损坏。模拟测试不等于真实 SDK APK 编译通过；工作流发布后需运行 x86_64 standard/lite APK 任务，检查产物，再扩大架构矩阵。
